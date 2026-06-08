@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Consulta de Autorización de Comprobantes – SRI</title>
+<style>
+  :root{
+    --azul:#0b5394; --azul2:#073763; --gris:#f4f6f9; --borde:#d4dae3;
+    --verde:#1e7e34; --verde-bg:#e6f4ea; --rojo:#c0392b; --rojo-bg:#fdecea;
+    --amar:#b8860b; --amar-bg:#fff8e1; --texto:#1f2d3d;
+  }
+  *{box-sizing:border-box}
+  body{font-family:"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:var(--gris);color:var(--texto)}
+  header{background:linear-gradient(135deg,var(--azul),var(--azul2));color:#fff;padding:22px 26px}
+  header h1{margin:0;font-size:20px;font-weight:600}
+  header p{margin:4px 0 0;font-size:13px;opacity:.85}
+  .wrap{max-width:880px;margin:22px auto;padding:0 16px}
+  .card{background:#fff;border:1px solid var(--borde);border-radius:10px;padding:22px;margin-bottom:20px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  .tabs{display:flex;gap:6px;margin-bottom:18px;border-bottom:2px solid var(--borde)}
+  .tab{padding:10px 18px;cursor:pointer;border:none;background:none;font-size:14px;font-weight:600;color:#7b8794;border-bottom:3px solid transparent;margin-bottom:-2px}
+  .tab.activo{color:var(--azul);border-bottom-color:var(--azul)}
+  label{display:block;font-size:13px;font-weight:600;margin:0 0 5px}
+  .hint{font-weight:400;color:#7b8794;font-size:12px}
+  input,select{width:100%;padding:10px 12px;border:1px solid var(--borde);border-radius:7px;font-size:14px;font-family:inherit}
+  input:focus,select:focus{outline:none;border-color:var(--azul);box-shadow:0 0 0 3px rgba(11,83,148,.12)}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:14px}
+  .field{margin-bottom:14px}
+  .mono{font-family:"Consolas",monospace;letter-spacing:.5px}
+  button.go{background:var(--azul);color:#fff;border:none;padding:12px 26px;border-radius:7px;font-size:15px;font-weight:600;cursor:pointer}
+  button.go:hover{background:var(--azul2)}
+  button.go:disabled{opacity:.6;cursor:not-allowed}
+  .small{font-size:12px;color:#7b8794;margin-top:6px}
+  .clave-preview{background:#f0f4f8;border:1px dashed var(--borde);border-radius:7px;padding:10px 12px;font-family:"Consolas",monospace;word-break:break-all;font-size:13px;margin-top:6px;min-height:20px}
+  .resultado{display:none;border-radius:10px;padding:20px;margin-top:6px}
+  .resultado.show{display:block}
+  .estado-badge{display:inline-block;padding:6px 16px;border-radius:20px;font-weight:700;font-size:15px;letter-spacing:.5px}
+  .r-aut{background:var(--verde-bg);border:1px solid var(--verde)}
+  .r-aut .estado-badge{background:var(--verde);color:#fff}
+  .r-no{background:var(--rojo-bg);border:1px solid var(--rojo)}
+  .r-no .estado-badge{background:var(--rojo);color:#fff}
+  .r-proc{background:var(--amar-bg);border:1px solid var(--amar)}
+  .r-proc .estado-badge{background:var(--amar);color:#fff}
+  .r-err{background:#eef1f4;border:1px solid var(--borde)}
+  .det{margin-top:14px;font-size:13px}
+  .det table{width:100%;border-collapse:collapse}
+  .det td{padding:5px 8px;vertical-align:top;border-bottom:1px solid rgba(0,0,0,.06)}
+  .det td:first-child{font-weight:600;width:38%;color:#52606d}
+  .msg{background:rgba(255,255,255,.6);border-left:3px solid var(--rojo);padding:9px 12px;border-radius:4px;margin-top:8px;font-size:13px}
+  .msg b{display:block;margin-bottom:3px}
+  details{margin-top:14px}
+  summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--azul)}
+  pre{background:#0b1220;color:#cfe3ff;padding:12px;border-radius:7px;overflow:auto;font-size:12px;max-height:320px}
+  .cfg{background:#fbfcfe}
+  .spinner{display:inline-block;width:16px;height:16px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:8px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .aviso{background:#fff8e1;border:1px solid #e0c46c;border-radius:8px;padding:12px 14px;font-size:13px;line-height:1.5;margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Consulta de Autorización de Comprobantes Electrónicos</h1>
+  <p>Servicio Web SOAP del SRI · AutorizacionComprobantesOffline</p>
+</header>
+
+<div class="wrap">
+
+  <!-- CONFIGURACIÓN -->
+  <div class="card cfg">
+    <label>Ambiente</label>
+    <div class="row">
+      <select id="ambienteEndpoint">
+        <option value="https://cel.sri.gob.ec/comprobantes-electronicos-ws/AutorizacionComprobantesOffline">Producción</option>
+        <option value="https://celcer.sri.gob.ec/comprobantes-electronicos-ws/AutorizacionComprobantesOffline">Pruebas</option>
+      </select>
+      <div>
+        <label>Proxy CORS / Backend <span class="hint">(prefijo, opcional)</span></label>
+        <input id="proxy" placeholder="https://TU-WORKER.workers.dev/?url=" />
+      </div>
+    </div>
+    <div class="small">El SRI no envía cabeceras CORS, por lo que el navegador bloquea la llamada directa. Indique aquí un proxy CORS o la URL de su propio backend que reenvíe el SOAP. Ver nota al pie.</div>
+  </div>
+
+  <div class="card">
+    <div class="tabs">
+      <button class="tab activo" data-tab="clave">Por Clave de Acceso</button>
+      <button class="tab" data-tab="datos">Por Datos del Comprobante</button>
+    </div>
+
+    <!-- TAB 1: CLAVE DE ACCESO -->
+    <div id="tab-clave">
+      <div class="field">
+        <label>Clave de Acceso <span class="hint">(máx. 49 caracteres)</span></label>
+        <input id="claveAcceso" class="mono" maxlength="49" inputmode="numeric"
+               placeholder="49 dígitos" />
+        <div class="small"><span id="contadorClave">0</span>/49 caracteres</div>
+      </div>
+      <button class="go" id="btnClave">Consultar</button>
+    </div>
+
+    <!-- TAB 2: DATOS -->
+    <div id="tab-datos" style="display:none">
+      <div class="row">
+        <div>
+          <label>RUC <span class="hint">(13 dígitos)</span></label>
+          <input id="ruc" class="mono" maxlength="13" inputmode="numeric" placeholder="1790012345001"/>
+        </div>
+        <div>
+          <label>Fecha de Emisión</label>
+          <input id="fecha" type="date"/>
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>Tipo de Comprobante</label>
+          <select id="tipoComp">
+            <option value="01">01 · Factura</option>
+            <option value="03">03 · Liquidación de compra</option>
+            <option value="04">04 · Nota de crédito</option>
+            <option value="05">05 · Nota de débito</option>
+            <option value="06">06 · Guía de remisión</option>
+            <option value="07">07 · Comprobante de retención</option>
+          </select>
+        </div>
+        <div>
+          <label>Ambiente</label>
+          <select id="tipoAmbiente">
+            <option value="2">2 · Producción</option>
+            <option value="1">1 · Pruebas</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label>Número de Comprobante <span class="hint">(estab-ptoEmi-secuencial, ej. 001-001-000000123)</span></label>
+        <input id="numComp" class="mono" placeholder="001-001-000000123"/>
+      </div>
+      <div class="row3">
+        <div>
+          <label>Código Numérico <span class="hint">(8 díg.)</span></label>
+          <input id="codNum" class="mono" maxlength="8" inputmode="numeric" placeholder="12345678"/>
+        </div>
+        <div>
+          <label>Tipo de Emisión</label>
+          <select id="tipoEmision"><option value="1">1 · Normal</option></select>
+        </div>
+        <div>
+          <label>Dígito Verificador <span class="hint">(auto)</span></label>
+          <input id="digVer" class="mono" maxlength="1" placeholder="—" readonly/>
+        </div>
+      </div>
+      <div class="field">
+        <label>Clave de acceso generada (módulo 11)</label>
+        <div class="clave-preview mono" id="clavePreview">—</div>
+      </div>
+      <button class="go" id="btnDatos">Generar clave y consultar</button>
+    </div>
+  </div>
+
+  <!-- RESULTADO -->
+  <div class="resultado" id="resultado">
+    <span class="estado-badge" id="estadoBadge"></span>
+    <div class="det" id="detalle"></div>
+    <details id="rawBox">
+      <summary>Ver respuesta XML completa</summary>
+      <pre id="raw"></pre>
+    </details>
+  </div>
+
+  <div class="aviso">
+    <b>Nota técnica.</b> Esta página construye y envía la petición SOAP al método
+    <code>autorizacionComprobante</code> (namespace <code>http://ec.gob.sri.ws.autorizacion</code>).
+    Como los servidores del SRI no habilitan CORS, esta página (alojada en GitHub Pages) no puede
+    llamar al SRI directamente: la petición pasa por un <b>Cloudflare Worker</b> que reenvía el SOAP
+    y agrega las cabeceras CORS. La URL del Worker se configura una sola vez en la constante
+    <code>PROXY_URL</code> del código. Si el campo de arriba muestra <code>TU-WORKER</code>, todavía
+    no se ha configurado el Worker.
+  </div>
+
+</div>
+
+<script>
+/* ===================================================================
+   CONFIGURACIÓN — EDITA ESTA LÍNEA UNA SOLA VEZ
+   Pega aquí la URL de tu Cloudflare Worker, terminada en /?url=
+   Ej:  "https://sri-proxy.tu-cuenta.workers.dev/?url="
+   =================================================================== */
+const PROXY_URL = "https://TU-WORKER.workers.dev/?url=";
+
+const NS = "http://ec.gob.sri.ws.autorizacion";
+
+// Cargar el proxy configurado en el campo (el usuario puede sobreescribirlo)
+window.addEventListener("DOMContentLoaded", () => {
+  const campo = document.getElementById("proxy");
+  if (!campo.value) campo.value = PROXY_URL;
+  if (PROXY_URL.includes("TU-WORKER")) {
+    campo.style.borderColor = "#c0392b";
+  }
+});
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll(".tab").forEach(t=>{
+  t.onclick=()=>{
+    document.querySelectorAll(".tab").forEach(x=>x.classList.remove("activo"));
+    t.classList.add("activo");
+    const tab=t.dataset.tab;
+    document.getElementById("tab-clave").style.display = tab==="clave"?"block":"none";
+    document.getElementById("tab-datos").style.display = tab==="datos"?"block":"none";
+  };
+});
+
+/* ---------- Contador clave ---------- */
+const claveInput=document.getElementById("claveAcceso");
+claveInput.addEventListener("input",()=>{
+  claveInput.value=claveInput.value.replace(/\D/g,"").slice(0,49);
+  document.getElementById("contadorClave").textContent=claveInput.value.length;
+});
+
+/* ---------- Construcción de clave de acceso ---------- */
+function soloDigitos(s){return (s||"").replace(/\D/g,"");}
+
+function calcularDigitoVerificador(cadena48){
+  // Módulo 11, pesos 2..7 de derecha a izquierda
+  let pesos=[2,3,4,5,6,7], suma=0, p=0;
+  for(let i=cadena48.length-1;i>=0;i--){
+    suma += parseInt(cadena48[i],10)*pesos[p];
+    p=(p+1)%pesos.length;
+  }
+  let dv=11-(suma%11);
+  if(dv===11) dv=0;
+  if(dv===10) dv=1;
+  return dv;
+}
+
+function construirClave(){
+  const fechaRaw=document.getElementById("fecha").value; // yyyy-mm-dd
+  let fecha="";
+  if(fechaRaw){const[y,m,d]=fechaRaw.split("-");fecha=d+m+y;} // ddmmaaaa
+  const tipoComp=document.getElementById("tipoComp").value;
+  const ruc=soloDigitos(document.getElementById("ruc").value).padStart(13,"0").slice(0,13);
+  const amb=document.getElementById("tipoAmbiente").value;
+  // Número comprobante -> serie(6) + secuencial(9)
+  const partes=soloDigitos(document.getElementById("numComp").value);
+  let estab="",pto="",sec="";
+  const numComp=document.getElementById("numComp").value.trim();
+  if(numComp.includes("-")){
+    const sp=numComp.split("-");
+    estab=soloDigitos(sp[0]||"").padStart(3,"0").slice(0,3);
+    pto=soloDigitos(sp[1]||"").padStart(3,"0").slice(0,3);
+    sec=soloDigitos(sp[2]||"").padStart(9,"0").slice(0,9);
+  }else{
+    // sin guiones: asume 3+3+9 = 15 dígitos
+    const d=partes.padStart(15,"0");
+    estab=d.slice(0,3);pto=d.slice(3,6);sec=d.slice(6,15);
+  }
+  const serie=estab+pto;
+  const codNum=soloDigitos(document.getElementById("codNum").value).padStart(8,"0").slice(0,8);
+  const tipoEmision=document.getElementById("tipoEmision").value;
+
+  const base48=fecha+tipoComp+ruc+amb+serie+sec+codNum+tipoEmision;
+  if(base48.length!==48) return {ok:false,base48,clave:""};
+  const dv=calcularDigitoVerificador(base48);
+  document.getElementById("digVer").value=dv;
+  return {ok:true,clave:base48+dv};
+}
+
+["fecha","tipoComp","ruc","tipoAmbiente","numComp","codNum","tipoEmision"].forEach(id=>{
+  document.getElementById(id).addEventListener("input",actualizarPreview);
+  document.getElementById(id).addEventListener("change",actualizarPreview);
+});
+function actualizarPreview(){
+  const r=construirClave();
+  document.getElementById("clavePreview").textContent = r.clave || "(complete todos los campos · "+ (r.base48?r.base48.length:0) +"/48)";
+}
+
+/* ---------- SOAP ---------- */
+function envelope(clave){
+  return `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ec="${NS}">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <ec:autorizacionComprobante>
+      <claveAccesoComprobante>${clave}</claveAccesoComprobante>
+    </ec:autorizacionComprobante>
+  </soapenv:Body>
+</soapenv:Envelope>`;
+}
+
+async function consultar(clave){
+  if(!clave || clave.length<1){alert("Ingrese una clave de acceso válida.");return;}
+  const endpoint=document.getElementById("ambienteEndpoint").value;
+  const proxy=document.getElementById("proxy").value.trim();
+  const url = proxy ? (proxy + encodeURIComponent(endpoint)) : endpoint;
+
+  bloquear(true);
+  mostrarResultado("proc","Consultando…","Enviando petición SOAP al SRI…");
+  try{
+    const resp=await fetch(url,{
+      method:"POST",
+      headers:{"Content-Type":"text/xml; charset=utf-8","SOAPAction":""},
+      body:envelope(clave)
+    });
+    const texto=await resp.text();
+    procesarRespuesta(texto, clave);
+  }catch(err){
+    mostrarResultado("err","ERROR DE CONEXIÓN",
+      "No se pudo contactar al servicio. Causa más probable: CORS bloqueado por el navegador. "+
+      "Configure un proxy CORS o un backend propio.<br><br><code>"+err.message+"</code>");
+  }finally{
+    bloquear(false);
+  }
+}
+
+function procesarRespuesta(xmlText, clave){
+  document.getElementById("raw").textContent=xmlText;
+  document.getElementById("rawBox").style.display="block";
+  let doc;
+  try{ doc=new DOMParser().parseFromString(xmlText,"text/xml"); }
+  catch(e){ mostrarResultado("err","RESPUESTA NO VÁLIDA",xmlText.slice(0,500)); return; }
+
+  const get=(node,tag)=>{const el=node.getElementsByTagName(tag);return el.length?el[0].textContent.trim():"";};
+
+  const autorizaciones=doc.getElementsByTagName("autorizacion");
+  if(autorizaciones.length===0){
+    // Puede no haber comprobantes o respuesta vacía
+    const numComp=doc.getElementsByTagName("numeroComprobantes");
+    const detalle="No se encontraron autorizaciones para la clave consultada."+
+      (numComp.length?" (numeroComprobantes="+numComp[0].textContent+")":"");
+    mostrarResultado("err","SIN RESULTADOS",detalle);
+    return;
+  }
+
+  const a=autorizaciones[0];
+  const estado=(get(a,"estado")||"DESCONOCIDO").toUpperCase();
+  const numAut=get(a,"numeroAutorizacion");
+  const fechaAut=get(a,"fechaAutorizacion");
+  const ambiente=get(a,"ambiente");
+
+  let tipo="err";
+  if(estado==="AUTORIZADO") tipo="aut";
+  else if(estado.includes("NO AUTORIZADO")||estado==="NO AUTORIZADO"||estado==="RECHAZADA") tipo="no";
+  else if(estado.includes("PROCESO")) tipo="proc";
+
+  let html="<table>";
+  html+=fila("Clave de acceso",clave);
+  if(numAut) html+=fila("N° de autorización",numAut);
+  if(fechaAut) html+=fila("Fecha de autorización",fechaAut);
+  if(ambiente) html+=fila("Ambiente",ambiente);
+  html+="</table>";
+
+  // Mensajes
+  const mensajes=a.getElementsByTagName("mensaje");
+  if(mensajes.length){
+    for(const m of mensajes){
+      const id=get(m,"identificador"), txt=get(m,"mensaje"),
+            info=get(m,"informacionAdicional"), tp=get(m,"tipo");
+      html+=`<div class="msg"><b>${txt||"Mensaje"} ${id?("· "+id):""} ${tp?("("+tp+")"):""}</b>${info?info:""}</div>`;
+    }
+  }
+  mostrarResultado(tipo,estado,html);
+}
+
+function fila(k,v){return `<tr><td>${k}</td><td class="mono">${v||"—"}</td></tr>`;}
+
+/* ---------- UI Resultado ---------- */
+function mostrarResultado(tipo,estado,htmlDetalle){
+  const box=document.getElementById("resultado");
+  box.className="resultado show r-"+(tipo==="aut"?"aut":tipo==="no"?"no":tipo==="proc"?"proc":"err");
+  document.getElementById("estadoBadge").textContent=estado;
+  document.getElementById("detalle").innerHTML=htmlDetalle;
+  if(tipo==="proc" && estado==="Consultando…")
+    document.getElementById("estadoBadge").innerHTML='<span class="spinner"></span>'+estado;
+  box.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function bloquear(b){
+  document.getElementById("btnClave").disabled=b;
+  document.getElementById("btnDatos").disabled=b;
+}
+
+/* ---------- Botones ---------- */
+document.getElementById("btnClave").onclick=()=>{
+  const c=document.getElementById("claveAcceso").value.trim();
+  if(c.length===0){alert("Ingrese la clave de acceso.");return;}
+  consultar(c);
+};
+document.getElementById("btnDatos").onclick=()=>{
+  const r=construirClave();
+  if(!r.ok){alert("Revise los campos: la base debe sumar 48 dígitos antes del verificador.");return;}
+  document.getElementById("clavePreview").textContent=r.clave;
+  consultar(r.clave);
+};
+</script>
+</body>
+</html>
